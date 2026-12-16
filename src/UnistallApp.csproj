@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>Unistall</AssemblyName>
+    <RootNamespace>UnistallApp</RootNamespace>
+    <Version>1.0.0</Version>
+    <Product>Unistall</Product>
+    <Description>Gestionnaire d’applications Windows avec désinstallation et analyse prudente des restes.</Description>
+  </PropertyGroup>
+
+</Project>
+
