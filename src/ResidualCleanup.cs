@@ -20,8 +20,20 @@ internal static class ResidualCleanup
     private static List<ResidualCandidate> Find(InstalledApp app, IReadOnlyList<InstalledApp> remainingApps)
     {
         var candidates = new Dictionary<string, (string Category, bool IsUserData)>(StringComparer.OrdinalIgnoreCase);
-        var appToken = Normalize(app.Name);
-        var publisherToken = Normalize(app.Publisher);
+        var nameTokens = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        AddNameToken(app.Name);
+        AddNameToken(app.PackageName);
+        if (!string.IsNullOrWhiteSpace(app.InstallLocation))
+        {
+            try { AddNameToken(Path.GetFileName(Path.TrimEndingDirectorySeparator(app.InstallLocation.Trim().Trim('"')))); }
+            catch { }
+        }
+
+        void AddNameToken(string? value)
+        {
+            var token = Normalize(value ?? "");
+            if (token.Length >= 3) nameTokens.Add(token);
+        }
 
         void AddDirectory(string path, string category, bool userData)
         {
@@ -30,7 +42,7 @@ internal static class ResidualCleanup
                 path = Path.GetFullPath(path);
                 if (!Directory.Exists(path) || IsProtectedRoot(path)) return;
                 var nameToken = Normalize(Path.GetFileName(path));
-                if (nameToken.Length < 4 || !(nameToken == appToken || nameToken.StartsWith(appToken, StringComparison.Ordinal) || appToken.StartsWith(nameToken, StringComparison.Ordinal))) return;
+                if (!nameTokens.Contains(nameToken)) return;
                 if (IsUsedByOtherApp(path, app, remainingApps)) return;
                 candidates[path] = (category, userData);
             }
@@ -43,35 +55,21 @@ internal static class ResidualCleanup
             if (Directory.Exists(install)) AddDirectory(install, "Dossier d’installation", userData: false);
         }
 
-        var programFilesRoots = new[]
+        var applicationRoots = new[]
         {
             Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
             Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
-            Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData)
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData) is { Length: > 0 } local ? Path.Combine(local, "..", "LocalLow") : ""
         }.Where(Directory.Exists).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
 
-        foreach (var root in programFilesRoots)
+        foreach (var root in applicationRoots)
         {
-            AddMatchingChildren(root, appToken, "Fichiers du programme", userData: false, AddDirectory);
-            if (publisherToken.Length >= 4)
-            {
-                foreach (var publisherFolder in FindExactChildren(root, publisherToken))
-                    AddMatchingChildren(publisherFolder, appToken, "Dossier du programme", userData: false, AddDirectory);
-            }
-        }
-
-        foreach (var root in new[]
-        {
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData)
-        }.Where(Directory.Exists).Distinct(StringComparer.OrdinalIgnoreCase))
-        {
-            AddMatchingChildren(root, appToken, "Données et préférences utilisateur", userData: true, AddDirectory);
-            if (publisherToken.Length >= 4)
-            {
-                foreach (var publisherFolder in FindExactChildren(root, publisherToken))
-                    AddMatchingChildren(publisherFolder, appToken, "Données utilisateur", userData: true, AddDirectory);
-            }
+            var userData = IsWithinUserData(root);
+            var category = userData ? "Données et préférences utilisateur" : "Fichiers du programme";
+            FindMatchingDirectories(root, depth: 0, maxDepth: 3, nameTokens, category, userData, AddDirectory);
         }
 
         return candidates.Select(pair =>
@@ -81,29 +79,38 @@ internal static class ResidualCleanup
         }).OrderBy(c => c.IsUserData).ThenBy(c => c.Path, StringComparer.OrdinalIgnoreCase).ToList();
     }
 
-    private static void AddMatchingChildren(string parent, string appToken, string category, bool userData,
-        Action<string, string, bool> addDirectory)
+    private static bool IsWithinUserData(string path)
+    {
+        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        var roaming = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        var normalized = Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        return new[] { local, roaming, Path.Combine(Path.GetDirectoryName(local) ?? local, "LocalLow") }
+            .Where(x => !string.IsNullOrWhiteSpace(x))
+            .Any(root => normalized.StartsWith(Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static void FindMatchingDirectories(string parent, int depth, int maxDepth, HashSet<string> nameTokens,
+        string category, bool userData, Action<string, string, bool> addDirectory)
     {
         try
         {
             foreach (var child in Directory.EnumerateDirectories(parent, "*", SearchOption.TopDirectoryOnly))
             {
-                var token = Normalize(Path.GetFileName(child));
-                if (token.Length >= 4 && (token == appToken || token.StartsWith(appToken, StringComparison.Ordinal) || appToken.StartsWith(token, StringComparison.Ordinal)))
+                var info = new DirectoryInfo(child);
+                if ((info.Attributes & FileAttributes.ReparsePoint) != 0) continue;
+                var token = Normalize(info.Name);
+                if (nameTokens.Contains(token))
+                {
                     addDirectory(child, category, userData);
+                    // This is the app's own directory. Do not separately offer nested pieces of it.
+                    continue;
+                }
+                if (depth < maxDepth) FindMatchingDirectories(child, depth + 1, maxDepth, nameTokens, category, userData, addDirectory);
             }
         }
-        catch { }
-    }
-
-    private static IEnumerable<string> FindExactChildren(string parent, string token)
-    {
-        try
-        {
-            return Directory.EnumerateDirectories(parent, "*", SearchOption.TopDirectoryOnly)
-                .Where(path => Normalize(Path.GetFileName(path)) == token).ToArray();
-        }
-        catch { return Array.Empty<string>(); }
+        catch (UnauthorizedAccessException) { }
+        catch (IOException) { }
+        catch (SecurityException) { }
     }
 
     private static bool IsUsedByOtherApp(string candidate, InstalledApp current, IReadOnlyList<InstalledApp> remaining)
