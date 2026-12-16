@@ -4,57 +4,36 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0a0a0c">
-  <meta name="description" content="Télécharger Unistall pour Windows.">
+  <meta name="description" content="Découvrez Unistall, le gestionnaire d’applications Windows, et téléchargez-le.">
   <title>Unistall — Télécharger</title>
   <style>
     * { box-sizing: border-box; }
-    body {
-      min-height: 100vh;
-      margin: 0;
-      padding: 24px;
-      display: grid;
-      place-items: center;
-      color: #f3f3f6;
-      background: #0a0a0c;
-      font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
-    }
-    main { width: min(100%, 440px); text-align: center; }
-    .mark {
-      width: 76px;
-      height: 76px;
-      margin: 0 auto 20px;
-      display: grid;
-      place-items: center;
-      border-radius: 22px;
-      color: #fff;
-      background: #e43e52;
-      font-size: 38px;
-      font-weight: 800;
-    }
-    h1 { margin: 0 0 8px; font-size: 2.5rem; letter-spacing: -.04em; }
-    p { margin: 0 0 28px; color: #a7a7b3; }
-    .download {
-      display: block;
-      padding: 16px 22px;
-      border-radius: 12px;
-      color: #fff;
-      background: #e43e52;
-      font-weight: 750;
-      text-decoration: none;
-      transition: transform .15s, background .15s;
-    }
+    body { min-height: 100vh; margin: 0; padding: 48px 24px; display: grid; place-items: center; color: #f3f3f6; background: radial-gradient(ellipse at 50% 0%, #21151b 0, #0a0a0c 55%); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+    main { width: min(100%, 980px); text-align: center; }
+    .mark { width: 62px; height: 62px; margin: 0 auto 15px; display: grid; place-items: center; border-radius: 18px; color: #fff; background: #e43e52; font-size: 32px; font-weight: 800; box-shadow: 0 10px 40px #e43e5238; }
+    h1 { margin: 0 0 6px; font-size: clamp(2.2rem, 6vw, 3.2rem); letter-spacing: -.05em; }
+    p { margin: 0; color: #a7a7b3; }
+    .preview { margin: 38px auto 28px; overflow: hidden; border: 1px solid #383943; border-radius: 16px; background: #0b0d11; box-shadow: 0 24px 80px #0009; }
+    .preview img { display: block; width: 100%; height: auto; }
+    .download { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-width: 260px; padding: 15px 24px; border-radius: 12px; color: #fff; background: #e43e52; font-weight: 750; text-decoration: none; transition: transform .15s, background .15s; }
     .download:hover { transform: translateY(-2px); background: #ff5266; }
     .download:focus-visible { outline: 3px solid #ff9aa7; outline-offset: 4px; }
     .platform { margin-top: 12px; color: #858591; font-size: .85rem; }
+    .caption { margin-top: 12px; font-size: .78rem; color: #777984; }
+    @media (max-width: 600px) { body { padding: 32px 16px; } .preview { margin: 28px auto 24px; border-radius: 10px; } }
   </style>
 </head>
 <body>
   <main>
     <div class="mark" aria-hidden="true">U</div>
     <h1>Unistall</h1>
-    <p>Gère les applications installées sur ton PC.</p>
-    <a class="download" href="https://github.com/Soukoumi/unistall-app/releases/latest/download/Unistall.exe">Télécharger pour Windows</a>
+    <p>Repère tes applications, désinstalle-les et examine les fichiers restants.</p>
+    <figure class="preview">
+      <img src="app-preview.svg" alt="Aperçu de l’interface Unistall : liste d’applications, recherche, état de protection et bouton de désinstallation." width="1200" height="720">
+    </figure>
+    <a class="download" href="https://github.com/Soukoumi/unistall-app/releases/latest/download/Unistall.exe">↓ Télécharger pour Windows</a>
     <div class="platform">Windows 10 et 11 · 64 bits</div>
+    <div class="caption">Aperçu illustratif avec des applications fictives.</div>
   </main>
 </body>
 </html>
