@@ -8,7 +8,7 @@ Unistall est un gestionnaire Windows pour repérer les applications installées,
 - Ajoute les applications Microsoft Store du profil Windows actuel.
 - Permet de rechercher et filtrer les résultats.
 - Lance le désinstalleur enregistré par Windows, une application à la fois, après confirmation.
-- Après la désinstallation, recherche des dossiers correspondant au nom de l’application dans ses emplacements d’installation habituels.
+- Après la désinstallation, recherche jusqu’à trois niveaux dans Program Files, ProgramData et les dossiers de profil Windows (Local, Roaming et LocalLow) pour retrouver les dossiers portant le nom exact de l’application, son package ou le dossier d’installation déclaré.
 - Demande une seconde confirmation avant de supprimer des dossiers résiduels.
 
 ## Limites de sécurité
@@ -20,7 +20,7 @@ Unistall est un gestionnaire Windows pour repérer les applications installées,
 - Un dossier qui contient un lien vers un autre emplacement n’est pas proposé à la suppression.
 - Unistall ne nettoie pas le Registre, les pilotes, les services Windows ni tout le disque.
 
-Le nettoyage utilise des emplacements précis liés au nom de l’application. Il ne peut pas garantir la détection de chaque fichier créé sous un nom différent.
+Le nettoyage recherche des dossiers d’application connus, puis affiche leur chemin, leur taille et leur catégorie avant toute suppression. Il ne peut pas garantir la détection de chaque fichier créé sous un nom différent ou rangé dans un dossier partagé. Les données utilisateur restent à confirmer explicitement.
 
 ## Compilation Windows
 
