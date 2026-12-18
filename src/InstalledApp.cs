@@ -25,6 +25,12 @@ internal sealed class InstalledApp
     public bool CanUninstall => !IsProtected && (Kind == AppKind.Store || UninstallCommandParser.TryParse(UninstallCommand, InstallLocation, out _, out _));
 
     public string Status => IsProtected ? "Protégée" : CanUninstall ? "Prête" : "Désinstalleur indisponible";
+
+    public string Advice => IsProtected
+        ? "À conserver — " + ProtectionReason
+        : CanUninstall
+            ? "Désinstallable si tu ne l’utilises plus ; vérifie l’éditeur et tes dépendances."
+            : "À vérifier — ne supprime pas son dossier manuellement sans désinstalleur reconnu.";
 }
 
 internal sealed record ScanResult(List<InstalledApp> Apps, string? Note);
@@ -282,4 +288,3 @@ internal static class UninstallCommandParser
         return File.Exists(fileName);
     }
 }
-

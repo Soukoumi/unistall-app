@@ -10,6 +10,7 @@ public partial class Form1 : Form
     private readonly TextBox searchBox = new();
     private readonly ComboBox filterBox = new();
     private readonly Button scanButton = new();
+    private readonly Button updateButton = new();
     private readonly Button uninstallButton = new();
     private readonly Label statusLabel = new();
     private readonly Label countLabel = new();
@@ -20,7 +21,10 @@ public partial class Form1 : Form
     private readonly Label readyValue = new();
     private readonly Label protectedValue = new();
     private readonly ProgressBar scanProgress = new();
+    private CancellationTokenSource? updateCancellation;
     private bool isBusy;
+    private bool isUpdating;
+    private bool restartStarted;
 
     private static readonly Color Canvas = Color.FromArgb(11, 13, 17);
     private static readonly Color Surface = Color.FromArgb(20, 23, 30);
@@ -32,15 +36,16 @@ public partial class Form1 : Form
 
     public Form1()
     {
-        Text = "Unistall — Gestionnaire d’applications";
+        Text = "Unistall — Applications, nettoyage et sécurité";
         StartPosition = FormStartPosition.CenterScreen;
-        MinimumSize = new Size(960, 640);
-        ClientSize = new Size(1220, 790);
+        MinimumSize = new Size(1100, 700);
+        ClientSize = new Size(1380, 860);
         BackColor = Canvas;
         ForeColor = TextMain;
         Font = new Font("Segoe UI", 9.5f);
         AutoScaleMode = AutoScaleMode.Dpi;
         BuildInterface();
+        FormClosing += (_, _) => updateCancellation?.Cancel();
     }
 
     private void BuildInterface()
@@ -53,15 +58,25 @@ public partial class Form1 : Form
         };
         badge.Region = new Region(new Rectangle(0, 0, badge.Width, badge.Height));
         var title = new Label { Text = "Unistall", AutoSize = true, Font = new Font("Segoe UI Semibold", 20f), ForeColor = TextMain, Location = new Point(84, 15) };
-        var subtitle = new Label { Text = "Gestionnaire d’applications Windows", AutoSize = true, Font = new Font("Segoe UI", 9.5f), ForeColor = TextMuted, Location = new Point(86, 49) };
+        var subtitle = new Label { Text = "Centre de maintenance et de sécurité Windows · v" + UpdateService.CurrentVersionLabel, AutoSize = true, Font = new Font("Segoe UI", 9.5f), ForeColor = TextMuted, Location = new Point(86, 49) };
         scanButton.Text = "Scanner les applications";
         scanButton.Size = new Size(205, 42);
         scanButton.Anchor = AnchorStyles.Top | AnchorStyles.Right;
         scanButton.Location = new Point(ClientSize.Width - 230, 23);
         StyleButton(scanButton, primary: true);
         scanButton.Click += async (_, _) => await ScanAsync();
-        header.Resize += (_, _) => scanButton.Location = new Point(header.ClientSize.Width - scanButton.Width - 26, 22);
-        header.Controls.AddRange([badge, title, subtitle, scanButton]);
+        updateButton.Text = "Vérifier la MAJ";
+        updateButton.Size = new Size(158, 42);
+        updateButton.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+        updateButton.Location = new Point(ClientSize.Width - 400, 23);
+        StyleButton(updateButton, primary: false);
+        updateButton.Click += async (_, _) => await CheckForUpdatesAsync();
+        header.Resize += (_, _) =>
+        {
+            scanButton.Location = new Point(header.ClientSize.Width - scanButton.Width - 26, 22);
+            updateButton.Location = new Point(scanButton.Left - updateButton.Width - 12, 22);
+        };
+        header.Controls.AddRange([badge, title, subtitle, scanButton, updateButton]);
 
         var body = new Panel { Dock = DockStyle.Fill, BackColor = Canvas, Padding = new Padding(24, 10, 24, 18) };
         var cards = new TableLayoutPanel { Dock = DockStyle.Top, Height = 83, ColumnCount = 3, RowCount = 1, BackColor = Canvas, Margin = Padding.Empty };
@@ -144,7 +159,36 @@ public partial class Form1 : Form
         body.Controls.Add(statusBar);
         body.Controls.Add(filterRow);
         body.Controls.Add(cards);
-        Controls.Add(body);
+
+        var tabs = new TabControl
+        {
+            Dock = DockStyle.Fill,
+            DrawMode = TabDrawMode.OwnerDrawFixed,
+            ItemSize = new Size(190, 44),
+            SizeMode = TabSizeMode.Fixed,
+            Font = new Font("Segoe UI Semibold", 9.5f),
+            BackColor = Canvas,
+            Padding = new Point(18, 8)
+        };
+        tabs.DrawItem += UiTheme.DrawTab;
+        var appsPage = new TabPage("  Applications  ") { BackColor = Canvas };
+        appsPage.Controls.Add(body);
+        var explorerPage = new TabPage("  Explorateur  ") { BackColor = Canvas };
+        var explorer = new ExplorerPane { Dock = DockStyle.Fill };
+        explorerPage.Controls.Add(explorer);
+        var cleanupPage = new TabPage("  Nettoyage  ") { BackColor = Canvas };
+        cleanupPage.Controls.Add(new CleanupPane { Dock = DockStyle.Fill });
+        var securityPage = new TabPage("  Sécurité  ") { BackColor = Canvas };
+        var security = new SecurityPane { Dock = DockStyle.Fill };
+        securityPage.Controls.Add(security);
+        explorer.ScanRequested += path =>
+        {
+            security.SetTarget(path);
+            tabs.SelectedTab = securityPage;
+        };
+        tabs.TabPages.AddRange([appsPage, explorerPage, cleanupPage, securityPage]);
+        tabs.SelectedIndexChanged += (_, _) => scanButton.Visible = tabs.SelectedTab == appsPage;
+        Controls.Add(tabs);
         Controls.Add(header);
         UpdateStats();
         UpdateDetails();
@@ -194,11 +238,12 @@ public partial class Form1 : Form
         appGrid.ReadOnly = true;
         appGrid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
         appGrid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
-        appGrid.Columns.Add(new DataGridViewTextBoxColumn { Name = "name", HeaderText = "APPLICATION", FillWeight = 33 });
-        appGrid.Columns.Add(new DataGridViewTextBoxColumn { Name = "publisher", HeaderText = "ÉDITEUR", FillWeight = 24 });
-        appGrid.Columns.Add(new DataGridViewTextBoxColumn { Name = "version", HeaderText = "VERSION", FillWeight = 14 });
+        appGrid.Columns.Add(new DataGridViewTextBoxColumn { Name = "name", HeaderText = "APPLICATION", FillWeight = 28 });
+        appGrid.Columns.Add(new DataGridViewTextBoxColumn { Name = "publisher", HeaderText = "ÉDITEUR", FillWeight = 20 });
+        appGrid.Columns.Add(new DataGridViewTextBoxColumn { Name = "version", HeaderText = "VERSION", FillWeight = 12 });
         appGrid.Columns.Add(new DataGridViewTextBoxColumn { Name = "kind", HeaderText = "TYPE", FillWeight = 11 });
-        appGrid.Columns.Add(new DataGridViewTextBoxColumn { Name = "status", HeaderText = "ÉTAT", FillWeight = 18 });
+        appGrid.Columns.Add(new DataGridViewTextBoxColumn { Name = "status", HeaderText = "ÉTAT", FillWeight = 17 });
+        appGrid.Columns.Add(new DataGridViewTextBoxColumn { Name = "advice", HeaderText = "RECOMMANDATION", FillWeight = 34 });
         appGrid.CellFormatting += (_, e) =>
         {
             var statusColumn = appGrid.Columns["status"];
@@ -261,7 +306,7 @@ public partial class Form1 : Form
             var row = appGrid.Rows[appGrid.Rows.Add(app.Name, string.IsNullOrWhiteSpace(app.Publisher) ? "—" : app.Publisher,
                 string.IsNullOrWhiteSpace(app.Version) ? "—" : app.Version,
                 app.Kind == AppKind.Store ? "Microsoft Store" : "Bureau",
-                app.Status)];
+                app.Status, app.Advice)];
             row.Tag = app;
         }
         countLabel.Text = $"{appGrid.Rows.Count:N0} affichée(s)";
@@ -295,9 +340,10 @@ public partial class Form1 : Form
             string.IsNullOrWhiteSpace(app.Version) ? "Version inconnue" : "Version " + app.Version,
             app.Kind == AppKind.Store ? "Microsoft Store" : "Application de bureau"
         });
-        detailPath.Text = app.IsProtected ? app.ProtectionReason
+        var technicalDetail = app.IsProtected ? app.ProtectionReason
             : app.CanUninstall ? (string.IsNullOrWhiteSpace(app.InstallLocation) ? "Le chemin d’installation n’est pas indiqué par Windows." : app.InstallLocation)
             : "Windows ne fournit pas de désinstalleur que l’app peut lancer en sécurité.";
+        detailPath.Text = app.Advice + "\n" + technicalDetail;
         uninstallButton.Enabled = app.CanUninstall && !isBusy;
         uninstallButton.Text = app.CanUninstall ? "Désinstaller cette application" : "Désinstallation indisponible";
     }
@@ -388,6 +434,67 @@ public partial class Form1 : Form
         }
     }
 
+    private async Task CheckForUpdatesAsync()
+    {
+        if (isUpdating) return;
+        SetUpdateBusy(true);
+        updateCancellation = new CancellationTokenSource();
+        try
+        {
+            updateButton.Text = "Recherche…";
+            var update = await UpdateService.GetLatestAsync(updateCancellation.Token);
+            if (update is null || !update.IsNewerThanCurrent())
+            {
+                MessageBox.Show(this,
+                    update is null
+                        ? "Aucune release GitHub compatible avec la mise à jour automatique n’a été trouvée."
+                        : $"Tu utilises déjà la dernière version (v{UpdateService.CurrentVersionLabel}).",
+                    "Mise à jour Unistall", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            var notes = update.Notes.Trim();
+            if (notes.Length > 1200) notes = notes[..1200] + "…";
+            if (string.IsNullOrWhiteSpace(notes)) notes = "Aucune note de version fournie.";
+            var size = update.SizeBytes > 0 ? UiTheme.FormatBytes(update.SizeBytes) : "taille inconnue";
+            var answer = MessageBox.Show(this,
+                $"La version {update.Tag} est disponible (version actuelle : v{UpdateService.CurrentVersionLabel}).\nTaille : {size}.\n\n{notes}\n\n" +
+                "L’application va télécharger cette release depuis GitHub, se fermer, remplacer l’exécutable puis redémarrer. Une copie de l’ancienne version sera restaurée si l’installation échoue. Continuer ?",
+                "Installer la mise à jour", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button1);
+            if (answer != DialogResult.Yes) return;
+
+            var progress = new Progress<int>(percent => updateButton.Text = percent < 100 ? $"MAJ {percent} %" : "Préparation…");
+            var downloaded = await UpdateService.DownloadAsync(update, progress, updateCancellation.Token);
+            UpdateInstaller.LaunchAndRestart(downloaded);
+            restartStarted = true;
+            Application.Exit();
+        }
+        catch (OperationCanceledException)
+        {
+            statusLabel.Text = "Vérification ou téléchargement de la mise à jour annulé.";
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, "La mise à jour n’a pas pu être effectuée. Aucun changement n’a été installé.\n\n" + ex.Message,
+                "Échec de la mise à jour", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+        finally
+        {
+            updateCancellation?.Dispose();
+            updateCancellation = null;
+            if (!restartStarted) SetUpdateBusy(false);
+        }
+    }
+
+    private void SetUpdateBusy(bool value)
+    {
+        isUpdating = value;
+        updateButton.Enabled = !value && !isBusy;
+        scanButton.Enabled = !value && !isBusy;
+        updateButton.Text = value ? updateButton.Text : "Vérifier la MAJ";
+        Cursor = value ? Cursors.WaitCursor : Cursors.Default;
+    }
+
     private async Task ApplyScanAsync(ScanResult scan)
     {
         allApps.Clear();
@@ -403,11 +510,11 @@ public partial class Form1 : Form
         isBusy = busy;
         statusLabel.Text = message;
         scanProgress.Visible = busy;
-        scanButton.Enabled = !busy;
+        scanButton.Enabled = !busy && !isUpdating;
+        updateButton.Enabled = !busy && !isUpdating;
         searchBox.Enabled = !busy;
         filterBox.Enabled = !busy;
         UpdateDetails();
         Cursor = busy ? Cursors.WaitCursor : Cursors.Default;
     }
 }
-
