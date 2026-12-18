@@ -13,6 +13,20 @@ Unistall est un centre de maintenance Windows qui regroupe la désinstallation d
 
 La recommandation « désinstallable » signifie que Windows fournit une méthode de désinstallation reconnue. Elle ne signifie pas que l’application est inutile pour l’utilisateur.
 
+## Mise à jour intégrée
+
+- Le bouton **Vérifier la MAJ** consulte la dernière release publique du dépôt GitHub et compare son numéro à celui de l’application.
+- Après confirmation, il télécharge l’asset `Unistall.exe` en HTTPS, vérifie qu’il s’agit d’un exécutable Windows puis ferme et relance automatiquement Unistall.
+- Le hash SHA-256 fourni par l’API GitHub pour l’asset est vérifié lorsqu’il est disponible. À défaut, si l’asset optionnel `Unistall.exe.sha256` ou `SHA256SUMS.txt` est présent, son hash est également obligatoirement vérifié avant installation.
+- L’ancien exécutable est sauvegardé pendant le remplacement et restauré en cas d’échec. Une élévation Windows peut être demandée si le dossier d’installation n’est pas accessible en écriture.
+
+Pour publier une mise à jour, augmente la version dans `UnistallApp.csproj`, crée une release GitHub avec l’exécutable `Unistall.exe` et, recommandé, son fichier de hash :
+
+```powershell
+dotnet publish src/UnistallApp.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
+(Get-FileHash .\publish\Unistall.exe -Algorithm SHA256).Hash + "  Unistall.exe" | Set-Content .\publish\Unistall.exe.sha256
+```
+
 ## Explorateur
 
 - Parcourt les lecteurs fixes et amovibles accessibles, ainsi que tout chemin saisi manuellement.
