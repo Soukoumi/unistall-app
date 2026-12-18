@@ -8,10 +8,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>Unistall</AssemblyName>
     <RootNamespace>UnistallApp</RootNamespace>
-    <Version>1.0.0</Version>
+    <Version>2.0.0</Version>
     <Product>Unistall</Product>
-    <Description>Gestionnaire d’applications Windows avec désinstallation et analyse prudente des restes.</Description>
+    <Description>Centre Windows de désinstallation, exploration, nettoyage ciblé du cache et analyse Microsoft Defender.</Description>
   </PropertyGroup>
 
 </Project>
-
